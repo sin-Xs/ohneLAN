@@ -1,0 +1,303 @@
+! need of an easy, private way to connect devices via a wireless network
+
+-> create an hotspot access point on an 'RaspberryPi 3B+'
+-> use an USB-A wireless adapter
+-> sufficient protection
+-> simulate internet connection
+~> open isolated network for guests
+~> 'ohnezahn-themed' captive portal
+
+---
+
+? what is required to run a hotspot on an network interface
+  # Software access point {
+    <https://wiki.archlinux.org/title/Software_access_point>
+
+    - also called 'virtual Wi-Fi' or 'virtual router'
+    - turn wireless interface into Wi-Fi access point
+    - no need for wireless router
+    - 'nl80211' compatible wireless device needed
+    - run the `iw list` command, and under 'Supported interface modes' 'AP' should be supported
+    - two main parts are required for setting up the ap: setting up the 'Wi-Fi link layer' and the 'network configuration'
+    - the WiFi link layer is needed, so that clients can associate to the computers software access point and exchange IP packets
+    - it is established using the 'hostapd' package (for WPA2 support)
+    - hostapd needs to start after the wireless device was brought up on boot (enable and edit 'hostapd.service')
+    - important so set the correct region in the hostapd configuration file for the channels
+    - 'NAT' approach is favoured over the 'bridge' approach
+  }
+
+? what is 'nl80211'
+  # Structure of Linux wireless drivers {
+    <https://i.sstatic.net/TNLK1.png>
+    <https://stackoverflow.com/questions/7157181/how-to-learn-the-structure-of-linux-wireless-drivers-mac80211/18026691#18026691>
+
+   - interface between 'User Space' and 'Kernel Space'
+   - there are 2 paths in which user space communicates with the kernel space when talking about Wi-Fi ('Data-Path' and 'Control Path')
+   - nl80211 is the interface in userspace (based on netlink) and part of the control path
+   - when sending an nl80211 command it will get handled by the 'cfg80211' kernel module
+   - on top of one single physical device, you can set up multiple virtual devices
+   - the interface made it possible to run a wireless infrastructure on a single device only, not like in the days before (one device in 'master mode' for standard traffic and one for authentication etc.)
+  }
+
+? what is an 'Access Point' (AP)
+  # AccessPoint infrastructure mode {
+    <https://wireless.docs.kernel.org/en/latest/en/users/documentation/modes.html>
+
+    - holds the network together by managing and maintaining lists of associated stations
+    - manages security policies
+    - SSID is set by the AP
+  }
+
+? info about the wireless network adapter
+  - loaded driver: 'rt2800usb'
+  - chipset: 'RT5572'
+  - vendor: 'Ralink Technology, Corp.'
+
+? how does 'hostapd' work
+  # hostapd linux documentation {
+    <https://wireless.docs.kernel.org/en/latest/en/users/documentation/hostapd.html>
+
+    - hostapd is an 'IEEE 802.11 AP and IEEE 802.1X/WPA/WPA2/EAP/RADIUS' authenticator
+    - to communicate with the kernel drivers (eg. 'cfg80211') it uses the 'nl80211' interface
+    -
+  }
+
+  # configuration options {
+    <https://man.openbsd.org/hostapd.conf.5#set>
+
+    - interface, driver, logger_syslog, logger_syslog_level, ssid, country_code, ieee80211d, hw_mode, channel, auth_algs, ap_max_inactivity, interworking, access_network_type, internet, wpa, wpa_key_mgmt, wpa_pairwise, wpa_psk, ieee80211n, wmm_enabled, ht_capab
+  }
+
+? how to simulate a internet-connection to the clients
+  - no NAT nor bridge
+  - assign a static ip to the ap
+  - use dnsmasq for 'DHCP'
+  - internet sharing needs to be disabled (disable 'IP Forwarding' or 'NAT')
+  - trick the captive portal checking feature
+
+  # Android Captive Portal Check {
+    <https://www.kuketz-blog.de/android-captive-portal-check-204-http-antwort-von-captiveportal-kuketz-de/>
+
+    - 
+  }
+
+  # Captive Portal {
+    <https://de.wikipedia.org/wiki/Captive_Portal>
+
+  }
+  - a python server will help to send '204' on the 'captive portal checks'
+
+? how to configure dnsmasq
+
+? how to configure systemd-networkd
+
+? how does systemd work in detail
+
+? how to use a fixed name instead a temporary one (like 'wlan1') for the interface
+  - using 'udev' rules to assign names based on the 'MAC'
+
+? how much power is needed to run the raspberrypi
+  - the RaspberryPi consumes between 350mA and 650ma
+  - a voltage of 5V is required
+  - as well as 2-3A
+  - a Powerbank of around 2000mAh is sufficent (small as possible)
+
+---
+
+- set up 'RaspberryPi-OS' on an SD-card via 'Pi-Imager'
+- hostname: 'ohnelan.local'
+- sshd is enabled now with default credential (tmp)
+- connected via ethernet for the time of configuration
+- ran `apt update --allow-releaseinfo-change` and `apt upgrade`
+- installed 'hostapd' (v2.10)
+- created configuration file at '/etc/hostapd/hostapd.conf'
+- to make the interface name fixed, a udev rule is applied (at '/etc/udev/rules.d/10-ohnelan.rules')
+  `SUBSYSTEM=="net", ACTION=="add", ATTR{address}=="<MAC>", NAME="<preferred_name>"`
+- MAC: 'dc:4e:f4:08:60:9a'
+- NAME: 'ol1'
+- after a reboot the new rule is applied
+- { next, the necessary configuration options for 'hostapd' are set:
+
+
+    ## General information
+    ssid=ohneLAN
+    interface=ol1
+    driver=nl80211
+    country_code=DE
+    ieee80211d=1
+    ap_max_inactivity=600
+
+    ## IEEE 802.11u options
+    interworking=1
+    access_network_type=3
+    internet=0
+
+    ## Enable IEEE 802.11n support
+    hw_mode=g
+    channel=acs_survey
+    ieee80211n=1
+    wmm_enabled=1
+    ht_capab=[HT40+][SHORT-GI-40][TX-STBC][RX-STBC1]
+
+    ## WPA options
+    auth_algs=1
+    wpa=2
+    wpa_pairwise=CCMP
+    wpa_key_mgmt=WPA-PSK
+    wpa_psk=5c060da398a05d8a766ffbf93929847810ffdd4532b1ee710208533f8971f7d3
+
+    ## Event logging configuration (level=debug)
+    logger_syslog=-1
+    logger_syslog_level=1
+
+
+    the 'ht_capab' was specified by looking at following command `iw list`
+    wpa_psk was calculated as follows `wpa_passphrase <ssid> <passphrase>`
+  }
+- first hostapd is unmasked via `systemctl unmask hostapd`
+- then hostapd is enabled on boot `systemctl enable --now hostapd` 
+- also WiFi on the RaspberryPi gets soft-blocked unless defining the WLAN-Country with `raspi-config`
+- now network configurations must be made
+- installing 'dnsmasq'
+- { apply following 'dnsmasq' config at '/etc/dnsmasq.d/ohnelan.conf':
+    
+
+    interface=ol1
+    dhcp-range=192.168.178.2,192.168.178.254,24h
+    dhcp-option=3,192.168.178.1
+    dhcp-option=6,192.168.178.1
+    no-dhcp-interface=eth0
+    server=192.168.178.1
+    no-resolv
+    no-poll
+    address=/.local/192.168.178.1
+    address=/#/192.168.178.1
+
+
+  }
+- enable it via `systemctl enable --now dnsmasq`
+- { setting up a static ip with 'systemd-networkd' at '/etc/systemd/network/10-ohnelan.network':
+    
+
+    [Match]
+    Name=ol1
+
+    [Network]
+    Address=192.168.178.1/24
+    ConfigureWithoutCarrier=yes
+    IPv6AcceptRA=no
+    LinkLocalAddressing=no
+
+
+    [DHCP]
+    UseDNS=no
+
+
+  }
+- and enable 'systemd-networkd' with `systemctl enable --now systemd-networkd`
+- make sure no other service is binding to port '53'
+- { to make 'hostapd' start properly at reboot add 'DAEMON_OPTS="-dd -t -f /home/pi/hostapd.log"' to '/etc/default/hostapd' and change '/etc/systemd/system/multi-user.target.wants/hostapd.service' like so:
+
+
+    [Unit]
+    Description=Access point and authentication server for Wi-Fi and Ethernet
+    Documentation=man:hostapd(8)
+    After=network.target
+     
+    [Service]
+    Type=forking
+    PIDFile=/run/hostapd.pid
+    Restart=on-failure
+    RestartSec=2
+    Environment=DAEMON_CONF=/etc/hostapd/hostapd.conf
+    EnvironmentFile=-/etc/default/hostapd
+    ExecStartPre=/bin/sleep 5
+    ExecStart=/usr/sbin/hostapd -B -P /run/hostapd.pid $DAEMON_OPTS ${DAEMON_CONF}
+     
+    [Install]
+    WantedBy=multi-user.target
+
+
+  }
+- `systemctl daemon-reexec` and `systemctl daemon-reload` afterwards
+- most devices connecting to the network check for internet-connection, to circumvent the warning of missing said connection, the requests to external services need to be studied and intercepted
+- Tshark will be used to capture packages on the raspberrypi and wireshark to analyse it on an external device
+- indeed at least my 'Pixel7' makes 'DNS'-requests to distinct sites to check for internet connectivity, a 'captive-portal-check' (eg. 'connectivitycheck.gstatic.com' and 'google.com')
+- it then expects a '204 HTTP-Stauts-Code'
+- { a python server intercepts all requests to external sources and provides this expected code:
+  
+
+    # import ssl
+    from http.server import HTTPServer, BaseHTTPRequestHandler
+    import threading
+
+    class NoContentHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(204)  # 204 No Content
+            self.end_headers():
+
+        def do_POST(self):
+            self.send_response(204)
+            self.end_headers()
+
+        def do_PUT(self):
+            self.send_response(204)
+            self.end_headers()
+
+        def do_DELETE(self):
+            self.send_response(204)
+            self.end_headers()
+
+        def do_HEAD(self):
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            return  # Suppress console logging
+
+    def run_http_server():
+        httpd = HTTPServer(('0.0.0.0', 80), NoContentHandler)
+        print("Captive-Captive-Portal server running on port 80...")
+        httpd.serve_forever()
+
+    def run_https_server():
+        httpd = HTTPServer(('0.0.0.0', 443), NoContentHandler)
+
+        # Wrap the HTTPS server with SSL using a self-signed certificate
+        # httpd.socket = ssl.wrap_socket(httpd.socket,
+                                       # keyfile="server.key",  # Path to your private key
+                                       # certfile="server.crt",  # Path to your certificate
+                                       # server_side=True)
+        print("Captive-Captive-Portal server running on port 443...")
+        httpd.serve_forever()
+
+    if __name__ == '__main__':
+        # Run both servers on separate threads
+        threading.Thread(target=run_http_server).start()
+        threading.Thread(target=run_https_server).start()
+
+
+  }
+- now my Pixel7 notifies me that it has 'restricted access', better than the previous 'no internet connection'
+- maybe it needs a valid 'HTTPS' connection, I will try this next
+- { to ensure the script runs after reboot, a service file is created:
+  
+
+    [Unit]
+    Description=Captive-Captive-Portal
+    After=network.target
+
+    [Service]
+    ExecStart=/usr/bin/python3 /home/pi/captivecaptiveportal.py
+    WorkingDirectory=/home/pi/
+    User=root
+    Group=root
+    Restart=always
+    RestartSec=3
+    StandardOutput=syslog
+    StandardError=syslog
+    SyslogIdentifier=captivecaptiveportal
+
+    [Install]
+    WantedBy=multi-user.target
+  }
