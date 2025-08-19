@@ -357,3 +357,7 @@ Instead of the `no internet connection` warning on my phone, I now get `restrict
 Unfortunately, faking a valid connection to `google.com` is almost impossible, which is why I won't bother doing it.
 
 There is an option to disable captive portal checking on individual devices. If you're interested in learning more about this, have a look at this [thread](https://xdaforums.com/t/guide-how-to-avoid-the-captive-portal-checkin-to-google.3927561/) or this [blog](https://neilzone.co.uk/2022/08/bypassing-captive-portal-detection-on-android-10/).
+
+## Licence
+
+[CC0](https://choosealicense.com/licenses/cc0-1.0/)
