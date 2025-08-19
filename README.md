@@ -32,7 +32,7 @@ sudo apt update --allow-releaseinfo-change && sudo apt upgrade
 
 For the hotspot to be configured, we need following tools:
 
-1. [hostadp](https://wiki.debian.org/hostap) (v2.10)
+1. [hostapd](https://wiki.debian.org/hostap) (v2.10)
 2. [dnsmasq](https://wiki.debian.org/dnsmasq) (v2.85-1)
 
 These two tools represent the **two main steps** for setting up an access point:
